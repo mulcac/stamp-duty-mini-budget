@@ -1,0 +1,21 @@
+# System files
+.DS_Store
+
+# VS Code folder
+.vscode/
+
+# Python cache
+__pycache__/
+
+# Raw data - ignore everything
+raw_data/
+
+# Clean data - track manually, ignore huge files if needed
+# You can commit smaller clean_data files but avoid really large ones
+# clean_data/*.csv
+# clean_data/*.xlsx
+
+# Temporary or session files
+*.Rhistory
+*.RData
+*.ipynb_checkpoints/
