@@ -5,9 +5,9 @@ col_names <- c("id", "price", "datetime", "postcode", "type", "newbuild", "durat
                "saon", "street", "locality", "city", "district", "county", "ppd_cat", "record_status")
 
 
-df_2021 <- read_csv("data/raw_data/pp-2021-part2.csv", col_names = col_names)
-df_2022 <- read_csv("data/raw_data/pp-2022.csv", col_names = col_names)
-df_2023 <- read_csv("data/raw_data/pp-2023.csv", col_names = col_names)
+df_2021 <- read_csv("raw_data/pp-2021-part2.csv", col_names = col_names)
+df_2022 <- read_csv("raw_data/pp-2022.csv", col_names = col_names)
+df_2023 <- read_csv("raw_data/pp-2023.csv", col_names = col_names)
 
 
 df_long <- df_2021 %>% 
@@ -25,14 +25,13 @@ df_volume <- df_long %>%
     lvolume = log(volume)
   )
 
-# parallel trends holds in logs, not in levels
-df_volume %>% 
-  ggplot(aes(x = month, y = lvolume, color = factor(treated))) +
-  geom_smooth()
 
-df_volume %>% 
-  ggplot(aes(x = month, y = volume, color = factor(treated))) +
-  geom_smooth()
+saveRDS(df_volume, "clean_data/ppd_21_23_volume.rds", compress = T)
+saveRDS(df_long, "clean_data/ppd_21_23_prices.rds", compress = T)
+
+
+
+
 
 
 
