@@ -26,6 +26,7 @@ df_volume <- df_long %>%
   )
 
 
+# save compressed RDS versions of the price and volume PPD data
 saveRDS(df_volume, "clean_data/ppd_21_23_volume.rds", compress = T)
 saveRDS(df_long, "clean_data/ppd_21_23_prices.rds", compress = T)
 
