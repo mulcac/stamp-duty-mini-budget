@@ -2,10 +2,9 @@
     # underlying lib in C must be installed, and the python Python language binding
     # see: https://github.com/openvenues/libpostal
 import pandas as pd
-import numpy as np
 
 from postal.parser import parse_address
-from postal.expand import expand_address
+#from postal.expand import expand_address
 
 
 PPD_INPUT_PATH = "clean_data/2a_ppd_prices.parquet"

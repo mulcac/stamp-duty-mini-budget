@@ -13,17 +13,56 @@ df <- readRDS("int_data/zoopla_1.rds")
     where(is.character),
     ~ str_replace_all(.x, "[^A-Za-z0-9 ]", "") |> 
       toupper() # capitalize all letters
-  )) |> 
-    rename(
-      postcode = pcu,
-      paon_saon = property_number,
-      raw_address = address
-    ) |> 
-    unite(
-      address,
-      paon_saon, street_name, post_town, county, postcode,
-      sep = " ", na.rm = T, remove = F
+  )) 
+
+
+# extra IDs - for cases and clarifying unclear matches
+df_zoopla <- df |> 
+  mutate(
+    street_id = street_name,
+
+    is_house = if_else(str_detect(property_type, "house"), 1, 0)
+  )
+
+
+unit_terms <- c("FLAT", "APARTMENT", "APT", "UNIT", "MAISONETTE", 
+                "STUDIO", "PENTHOUSE", "SUITE", "ROOM")
+
+unit_pattern <- paste0("(", paste(unit_terms, collapse = "|"), ")")
+
+# generate unique ID variables
+df_zoopla <- df_zoopla |> 
+  mutate(
+    # 3 main IDs, sufficient for most cases
+    postcode = pcu
+  ) |> 
+  mutate(
+    new_vars = case_when(
+      # simple case: building ID contains a single number or name
+      (!str_detect(property_number, " ") & !is.na(property_number)) ~ 
+        tibble(building_id = property_number, unit_id = NA_character_),
+
+      # house/unit number, followed by character-only string (hopefully building number). could add is_house==0 condition
+      (str_detect(property_number, "^\\d+[A-Z]*\\s+[A-Z]+$") & !str_detect(property_number, unit_pattern)) ~ 
+        tibble(building_id = str_extract(property_number, "[A-Z]+$"), unit_id = str_extract(property_number, "^\\d+[A-Z]*")),
     )
+  )
+
+df_zoopla
+
+
+
+# |> 
+#     rename(
+#       postcode = pcu,
+#       paon_saon = property_number,
+#       raw_address = address
+#     ) |> 
+#     unite(
+#       address,
+#       paon_saon, street_name, post_town, county, postcode,
+#       sep = " ", na.rm = T, remove = F
+#     )
     
 
 
