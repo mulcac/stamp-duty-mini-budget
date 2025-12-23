@@ -21,7 +21,9 @@ df_zoopla <- df |>
   mutate(
     street_id = street_name,
 
-    is_house = if_else(str_detect(property_type, "house"), 1, 0)
+    is_house = if_else(str_detect(property_type, "house"), 1, 0),
+
+    postcode = pcu
   )
 
 
@@ -30,40 +32,151 @@ unit_terms <- c("FLAT", "APARTMENT", "APT", "UNIT", "MAISONETTE",
 
 unit_pattern <- paste0("(", paste(unit_terms, collapse = "|"), ")")
 
+street_terms <- c("STREET", "ROAD", "AVENUE", "DRIVE", "LANE", "WAY", 
+                  "CLOSE", "COURT", "PLACE", "TERRACE", "GARDENS", 
+                  "GROVE", "CRESCENT", "SQUARE", "PARK", "HILL", 
+                  "WALK", "MEWS", "ROW", "VIEW", "GREEN", "RISE",
+                  "VALE", "CIRCUS", "PARADE", "BRIDGE", "QUAY",
+                  # Common abbreviations (in case not expanded)
+                  "ST", "RD", "AVE", "DR", "LN", "CL", "CT", "PL",
+                  "TER", "GDNS", "GR", "CRES", "SQ", "PK")
+
+street_pattern <- paste0("(", paste(street_terms, collapse = "|"), ")")
+
 # generate unique ID variables
-df_zoopla <- df_zoopla |> 
+df_test <- df_zoopla|> 
   mutate(
-    # 3 main IDs, sufficient for most cases
-    postcode = pcu
+    case_id = case_when(
+      stringi::stri_detect_regex(property_number, "^([0-9]+[A-Z]*|([A-Z]+[ ]*)+)$") ~ 1, # single entity (name or number)
+      stringi::stri_detect_regex(property_number, "^[0-9]+[A-Z]*( [A-Z]+)+$") ~ 2, # number then name
+      stringi::stri_detect_regex(property_number, paste0("^(", unit_pattern, ") [0-9]*[A-Z]*$")) ~ 3, # unit id, number
+      stringi::stri_detect_regex(property_number, paste0("^(", unit_pattern, ") [0-9]*[A-Z]*( [A-Z]+)+( [0-9]*)?$")) ~ 4, # unit id, number, building name
+      stringi:stri_detect_regex(property_number, paste0("^([A-Z0-9 ]+)\\s+(", unit_pattern, ")\\s+[0-9]*[A-Z]*$")) ~ 5, # building name (number), unit id, number
+
+    )
   ) |> 
   mutate(
-    new_vars = case_when(
-      # simple case: building ID contains a single number or name
-      (!str_detect(property_number, " ") & !is.na(property_number)) ~ 
-        tibble(building_id = property_number, unit_id = NA_character_),
+    building_id = case_when(
+      case_id == 1 ~ property_number,
+      case_id == 2 ~ stringi::stri_extract_first_regex(property_number, "(?<=[0-9A-Z] )[A-Z ]+$"),
+      case_id == 3 ~ NA_character_,
+      case_id == 4 ~ stringi::stri_replace_first_regex(property_number, paste0("^(", unit_pattern, ") [0-9]*[A-Z]*[ ]*"), ""),
+      case_id == 5 ~ stringi::stri_replace_first_regex(property_number, paste0("^.*?(?=\\s+", unit_pattern, ")")),
 
-      # house/unit number, followed by character-only string (hopefully building number). could add is_house==0 condition
-      (str_detect(property_number, "^\\d+[A-Z]*\\s+[A-Z]+$") & !str_detect(property_number, unit_pattern)) ~ 
-        tibble(building_id = str_extract(property_number, "[A-Z]+$"), unit_id = str_extract(property_number, "^\\d+[A-Z]*")),
+      TRUE ~ property_number
+
+    ),
+
+    unit_id = case_when(
+      case_id == 1 ~ NA_character_,
+      case_id == 2 ~ stringi::stri_extract_first_regex(property_number, "^[0-9]+[A-Z]*"),
+      case_id == 3 ~ property_number,
+      case_id == 4 ~ stringi::stri_extract_first_regex(property_number, paste0("^(", unit_pattern, ") [0-9]*[A-Z]*")),
+      case_id == 5 ~ stringi::stri_extract_first_regex(property_number, paste0("(", unit_pattern, ").*$")),
+
+      TRUE ~ NA_character_
+
     )
   )
 
-df_zoopla
+
+# Split the 1.7m rows into 10 groups
+n_chunks <- 1000
+df_list <- df_zoopla %>%
+  mutate(chunk = ntile(row_number(), n_chunks)) %>%
+  group_split(chunk)
+
+# Process with a loop so you can see progress
+results <- list()
+
+for(i in 1:n_chunks) {
+  message(paste0("Parsing addresses from chunk ", i, " of ", n_chunks, "..."))
+  
+  results[[i]] <- df_list[[i]] %>%
+mutate(
+    case_id = case_when(
+      stringi::stri_detect_regex(property_number, "^([0-9]+[A-Z]*|([A-Z]+[ ]*)+)$") ~ 1, # single entity (name or number)
+      stringi::stri_detect_regex(property_number, "^[0-9]+[A-Z]*( [A-Z]+)+$") ~ 2, # number then name
+      stringi::stri_detect_regex(property_number, paste0("^(", unit_pattern, ") [0-9]*[A-Z]*$")) ~ 3, # unit id, number
+      stringi::stri_detect_regex(property_number, paste0("^(", unit_pattern, ") [0-9]*[A-Z]*( [A-Z]+)+( [0-9]*)?$")) ~ 4, # unit id, number, building name
+      stringi:stri_detect_regex(property_number, paste0("^([A-Z0-9 ]+)\\s+(", unit_pattern, ")\\s+[0-9]*[A-Z]*$")) ~ 5, # building name (number), unit id, number
+
+    )
+  ) |> 
+  mutate(
+    building_id = case_when(
+      case_id == 1 ~ property_number,
+      case_id == 2 ~ stringi::stri_extract_first_regex(property_number, "(?<=[0-9A-Z] )[A-Z ]+$"),
+      case_id == 3 ~ NA_character_,
+      case_id == 4 ~ stringi::stri_replace_first_regex(property_number, paste0("^(", unit_pattern, ") [0-9]*[A-Z]*[ ]*"), ""),
+      case_id == 5 ~ stringi::stri_replace_first_regex(property_number, paste0("^.*?(?=\\s+", unit_pattern, ")")),
+
+      TRUE ~ property_number
+
+    ),
+
+    unit_id = case_when(
+      case_id == 1 ~ NA_character_,
+      case_id == 2 ~ stringi::stri_extract_first_regex(property_number, "^[0-9]+[A-Z]*"),
+      case_id == 3 ~ property_number,
+      case_id == 4 ~ stringi::stri_extract_first_regex(property_number, paste0("^(", unit_pattern, ") [0-9]*[A-Z]*")),
+      case_id == 5 ~ stringi::stri_extract_first_regex(property_number, paste0("(", unit_pattern, ").*$")),
+
+      TRUE ~ NA_character_
+
+    )
+  )
+}
+
+# Combine them back together
+df_zoopla_final <- bind_rows(results)
 
 
 
-# |> 
-#     rename(
-#       postcode = pcu,
-#       paon_saon = property_number,
-#       raw_address = address
-#     ) |> 
-#     unite(
-#       address,
-#       paon_saon, street_name, post_town, county, postcode,
-#       sep = " ", na.rm = T, remove = F
-#     )
-    
+
+
+
+
+
+
+
+
+
+
+
+
+# CASE 1: number(letter) only OR name only
+str_view(head(df_zoopla$property_number, 1000), "^([0-9]+[A-Z]*|([A-Z]+[ ]*)+)$")
+
+
+# CASE 2: number(letter) name
+str_view(head(df_zoopla$property_number, 100), "^[0-9]+[A-Z]*( [A-Z]+)+$")
+str_view(head(df_zoopla$property_number, 100), "(?<=[0-9A-Z] )[A-Z ]+$") # building
+str_view(head(df_zoopla$property_number, 100), "^[0-9]+[A-Z]*") # unit
+
+# CASE 3: unit id, number|letter|number(letter)
+str_view(head(df_zoopla$property_number, 1000), paste0("^(", unit_pattern, ") [0-9]*[A-Z]*$"))
+
+# CASE 4: unit id, number, name (redundant? number)
+str_view(head(df_zoopla$property_number, 1000), paste0("^(", unit_pattern, ") ([0-9]*[A-Z]*|[A-Z])( [A-Z]+)+( [0-9]*)?$"))
+
+str_view(c("FLAT 1 BOWGATE MEWS", "APT 2 TEST HOUSE 1", "UNIT B TEST HOUSE 3"), "^[A-Z]+ [0-9]+[A-Z]?[, ]*")
+str_view(head(df_zoopla$property_number, 1000), "^[A-Z]+ [0-9]+[A-Z]?")
+
+# CASE 5: name, unit id, number|letter|number(letter)
+str_view(c("MANSION HOUSE 31 FLAT 32A", "TEST BUILDING UNIT B"), paste0("^([A-Z0-9 ]+)\\s+(", unit_pattern, ")\\s+[0-9]*[A-Z]*$"))
+
+str_view(c("MANSION HOUSE 31 FLAT 32A", "TEST BUILDING UNIT B"), paste0("^.*?(?=\\s+", unit_pattern, ")"))
+str_view(c("MANSION HOUSE FLAT 32A", "TEST BUILDING UNIT B"), paste0("(", unit_pattern, ").*$"))
+
+# CASE 6: name number(letter)
+str_view(head(df_zoopla$property_number, 100), "^([A-Z]+\\s*)+[0-9]+[A-Z]*$") # ALSO NEED TO EXCLUDE UNIT_PATTERN FROM THE ENTIRE STRING
+
+
+
+
+
+
 
 
 saveRDS(df, file = "clean_data/2b_zoopla.rds", compress = T)
@@ -78,35 +191,7 @@ write_parquet(
 
 
 
-# |> 
-#   mutate(
-#       across(
-#       where(is.character),
-#       ~ .x |>
-#         str_replace('^\\["', '') |>   # leading ["
-#         str_replace('"]$', '') |>     # trailing "]
-#         str_replace(', *$', '') |>    # trailing comma
-#         str_replace('^"+', '') |>     # leading quote (extra safety)
-#         str_trim()                    # trim whitespace
-#     ),
 
-    # # When property_number is empty, extract number from street_name
-    # property_number = if_else(
-    #   property_number == "",
-    #   str_extract(street_name, "^[^\\s]+"),  # everything up to first space
-    #   property_number
-    # ),
-    # # Clean street_name by removing extracted number if property_number was empty
-    # street_name = if_else(
-    #   property_number == str_extract(street_name, "^[^\\s]+"),
-    #   str_remove(street_name, "^[^\\s]+\\s*"),
-    #   street_name
-    # ),
-    # post_town = str_replace_all(post_town, "\\.", " "),
-    # across(
-    #   where(is.character),
-    #   ~ str_to_upper(.x)
-    # )
   
 
 
