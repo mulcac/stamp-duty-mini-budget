@@ -1,5 +1,7 @@
 # Clean PPD datasets from 1a ---------------------------------------------
 rm(list=ls())
+source("scripts/cleaning/2_cleaning_functions.R")
+
 library(tidyverse)
 library(arrow)
 
@@ -17,6 +19,7 @@ df_volume <- df_long |>
   mutate(
     lvolume = log(volume) # log volumes - useful for analysis
   )
+
 
 
 # clean up long dataset into price dataset for join in 3a
@@ -46,47 +49,42 @@ df_prices <- df_prices |>
     is_house = if_else(type %in% c("D", "S", "T"), 1, 0)
   )
 
+df_volume_out <- df_volume
 
+df_prices_out <- split_text_num(df_prices)
 
-
-# keys: postcode, building_id, unit_id
-
-# backups: street_id, is_house (dummy)
-
-# df_prices <- df_prices |> 
+# df_prices_final <- df_prices |> 
 #   mutate(
-#     # extract ALL number/letter sequences from the paon column (Paon numbers are captured)
-#     paon_numbers_extracted = str_extract_all(paon, pattern = "[0-9]+[A-Za-z]?"),
-    
-#     # convert the list of matches into a single, space-separated string
-#     paon_number = sapply(paon_numbers_extracted, paste, collapse = " "),
-    
-#     # 3. Create paon_letters by removing all numerical patterns *and* their surrounding clutter.
-#     paon_letters = str_replace_all(paon, pattern = number_pattern, replacement = " "),
-#     paon_letters = str_squish(paon_letters) # Squish removes multiple spaces and leading/trailing ones
+#     # --- BUILDING SPLIT ---
+#     # Keep it simple: first group of digits + any suffix is the number
+#     building_num  = safe_ext(building_id, "[0-9]+[A-Za-z]*"),
+#     # Everything else is the text/name
+#     building_text = safe_rep(building_id, "[0-9]+[A-Za-z]*", "") |> 
+#                     stringi::stri_replace_all_regex("\\s+", " ") |> 
+#                     stringi::stri_trim_both(),
+
+#     # --- UNIT SPLIT ---
+#     # More flexible: digits OR single letters (Unit C) at the end
+#     unit_num  = safe_ext(unit_id, "([0-9]+[A-Za-z]*|\\b[A-Z]\\b)$"),
+#     # Labels like 'Flat' or 'Apartment'
+#     unit_text = safe_rep(unit_id, "([0-9]+[A-Za-z]*|\\b[A-Z]\\b)$", "") |> 
+#                 stringi::stri_trim_both()
 #   ) |>
-#   select(-paon_numbers_extracted) |> 
-#   unite(
-#     paon_saon, 
-#     paon_number, paon_letters, saon, 
-#     sep = " ", na.rm = T, remove = F) |> 
-#   unite(
-#     address,
-#     paon, saon, street, city, district, county, postcode,
-#     sep = " ", na.rm = T, remove = F
-#   ) |> 
-#   mutate(is_house = type %in% c("T", "S", "D")) # indicator for houses (should have nicer addresses)
+#   # Final polish: Convert to upper for case-insensitive joining
+#   mutate(across(c(building_text, unit_text, building_num, unit_num), stringi::stri_trans_toupper))
+
+
 
 
 
 
 # save compressed RDS versions of the price and volume PPD data
-saveRDS(df_volume, "clean_data/2a_ppd_volume.rds", compress = T)
+saveRDS(df_volume_out, "clean_data/2a_ppd_volume.rds", compress = T)
 
-saveRDS(df_prices, "clean_data/2a_ppd_prices.rds", compress = T)
+saveRDS(df_prices_out, "clean_data/2a_ppd_prices.rds", compress = T)
 
 write_parquet(
-  x = df_prices,
+  x = df_prices_out,
   sink = "clean_data/2a_ppd_prices.parquet",
   compression = "snappy"
 )

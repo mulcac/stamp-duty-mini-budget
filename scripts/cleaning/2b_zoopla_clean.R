@@ -1,11 +1,13 @@
+
+# Clean Zoopla Dataset from 1b -------------------------------------------
 rm(list=ls())
+source("scripts/cleaning/2_cleaning_functions.R")
 
 library(tidyverse)
 library(arrow)
 library(stringi)
 
-df_start <- readRDS("int_data/zoopla_1.rds")
-
+df_start <- readRDS("int_data/1b_zoopla.rds")
 
 # minimal processing: remove all non-standard characters, rename important cols
   df <- df_start |> 
@@ -28,23 +30,7 @@ df_zoopla <- df |>
   )
 
 
-# Interpret property_number with regex -----------------------------------
 
-unit_terms <- c("FLAT", "APARTMENT", "APT", "UNIT", "MAISONETTE", 
-                "STUDIO", "PENTHOUSE", "SUITE", "ROOM")
-
-unit_pattern <- paste0("(", paste(unit_terms, collapse = "|"), ")")
-
-# street_terms <- c("STREET", "ROAD", "AVENUE", "DRIVE", "LANE", "WAY", 
-#                   "CLOSE", "COURT", "PLACE", "TERRACE", "GARDENS", 
-#                   "GROVE", "CRESCENT", "SQUARE", "PARK", "HILL", 
-#                   "WALK", "MEWS", "ROW", "VIEW", "GREEN", "RISE",
-#                   "VALE", "CIRCUS", "PARADE", "BRIDGE", "QUAY",
-#                   # Common abbreviations (in case not expanded)
-#                   "ST", "RD", "AVE", "DR", "LN", "CL", "CT", "PL",
-#                   "TER", "GDNS", "GR", "CRES", "SQ", "PK")
-
-# street_pattern <- paste0("(", paste(street_terms, collapse = "|"), ")")
 
 
 safe_opts <- stringi::stri_opts_regex(time_limit = 10)
@@ -60,6 +46,7 @@ safe_ext <- function(str, pat) {
 safe_rep <- function(str, pat, rep) {
   stringi::stri_replace_first_regex(str, pat, rep, opts_regex = safe_opts)
 }
+
 
 
 n_chunks <- 100
@@ -140,36 +127,9 @@ mutate(
   )
 }
 # re-combine the chunks
-df_out <- bind_rows(results)
+df_combined <- bind_rows(results)
 
-
-# a function that splits building_id into name and number, also applies to ppd, and we can resolve with either match
-
-
-
-
-# df_subset <- df_zoopla_test_output |> 
-#   select(c(postcode, street_id, address, property_number, building_id, unit_id, case_id)) |> 
-#   head(n=1000)
-
-# view(df_subset)
-
-# df_to_view <- as.data.frame(df_subset)
-# attributes(df_to_view)$pandas.index <- NULL # Just in case
-# attr(df_to_view, "dot") <- NULL             # Kill magrittr baggage
-# View(df_to_view, title = "Clean_Subset")
-
-# # check missing building_ids
-# na_data <- df_zoopla_test_output[is.na(df_zoopla_test_output$building_id), ]
-
-# na_subset <- na_data |> 
-#   select(c(postcode, street_id, address, property_number, building_id, unit_id, case_id))
-
-# View(na_subset)
-
-
-
-
+df_out <- split_text_num(df_combined)
 
 
 
