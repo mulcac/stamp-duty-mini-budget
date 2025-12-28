@@ -14,7 +14,7 @@ df_start <- readRDS("int_data/1b_zoopla.rds")
   mutate(
   across(
     where(is.character),
-    ~ str_replace_all(.x, "[^A-Za-z0-9 ]", "") |> 
+    ~ str_replace_all(.x, "[^A-Za-z0-9 -]", "") |> 
       toupper() # capitalize all letters
   )) 
 
@@ -28,25 +28,6 @@ df_zoopla <- df |>
 
     postcode = pcu
   )
-
-
-
-
-
-safe_opts <- stringi::stri_opts_regex(time_limit = 10)
-# Safe Detect
-safe_detect <- function(str, pat) {
-  stringi::stri_detect_regex(str, pat, opts_regex = safe_opts)
-}
-# Safe Extract
-safe_ext <- function(str, pat) {
-  stringi::stri_extract_first_regex(str, pat, opts_regex = safe_opts)
-}
-# 3. Safe Replace (Returns the text with the match removed/changed)
-safe_rep <- function(str, pat, rep) {
-  stringi::stri_replace_first_regex(str, pat, rep, opts_regex = safe_opts)
-}
-
 
 
 n_chunks <- 100
@@ -123,15 +104,16 @@ mutate(
   building_id = stringi::stri_replace_all_regex(
     building_id, "\\b(\\w{5,})\\s+\\1\\b", "$1", case_insensitive = TRUE
   )
-    
   )
 }
 # re-combine the chunks
 df_combined <- bind_rows(results)
 
-df_out <- split_text_num(df_combined)
-
-
+  
+df_out <- df_combined |> 
+  split_text_num() |> 
+  distinct(postcode, building_id, unit_id, .keep_all = TRUE) |> 
+  launder_data()
 
 
 saveRDS(df_out, file = "clean_data/2b_zoopla.rds", compress = T)
@@ -141,33 +123,3 @@ write_parquet(
   sink = "clean_data/2b_zoopla.parquet",
   compression = "snappy"
 )
-
-
-
-
-
-
-  
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

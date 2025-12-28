@@ -21,13 +21,12 @@ df_volume <- df_long |>
   )
 
 
-
 # clean up long dataset into price dataset for join in 3a
 df_prices <- df_long |> 
   mutate(
   across(
     where(is.character),
-    ~ str_replace_all(.x, "[^A-Za-z0-9 ]", "") |> # remove non-standard characters
+    ~ str_replace_all(.x, "[^A-Za-z0-9 -]", "") |> # remove non-standard characters
       toupper() |> 
       str_squish()
   )) 
@@ -51,31 +50,9 @@ df_prices <- df_prices |>
 
 df_volume_out <- df_volume
 
-df_prices_out <- split_text_num(df_prices)
-
-# df_prices_final <- df_prices |> 
-#   mutate(
-#     # --- BUILDING SPLIT ---
-#     # Keep it simple: first group of digits + any suffix is the number
-#     building_num  = safe_ext(building_id, "[0-9]+[A-Za-z]*"),
-#     # Everything else is the text/name
-#     building_text = safe_rep(building_id, "[0-9]+[A-Za-z]*", "") |> 
-#                     stringi::stri_replace_all_regex("\\s+", " ") |> 
-#                     stringi::stri_trim_both(),
-
-#     # --- UNIT SPLIT ---
-#     # More flexible: digits OR single letters (Unit C) at the end
-#     unit_num  = safe_ext(unit_id, "([0-9]+[A-Za-z]*|\\b[A-Z]\\b)$"),
-#     # Labels like 'Flat' or 'Apartment'
-#     unit_text = safe_rep(unit_id, "([0-9]+[A-Za-z]*|\\b[A-Z]\\b)$", "") |> 
-#                 stringi::stri_trim_both()
-#   ) |>
-#   # Final polish: Convert to upper for case-insensitive joining
-#   mutate(across(c(building_text, unit_text, building_num, unit_num), stringi::stri_trans_toupper))
-
-
-
-
+df_prices_out <- df_prices |>
+  split_text_num() |> 
+  launder_data()
 
 
 # save compressed RDS versions of the price and volume PPD data

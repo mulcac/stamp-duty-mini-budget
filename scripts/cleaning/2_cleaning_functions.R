@@ -25,62 +25,81 @@ unit_terms <- c("FLAT", "APARTMENT", "APT", "UNIT", "MAISONETTE",
 unit_pattern <- paste0("(", paste(unit_terms, collapse = "|"), ")")
 
 
-
 # Split Building_ID and Unit_ID ------------------------------------------
 
+bld_num_pat <- "(\\b\\d+[0-9A-Z-]*|\\b[A-Z]\\b)(?=\\s*$)"
+unit_num_pat <- "(\\b\\d+[0-9A-Z-]*|\\b[A-Z]\\b)"
 
 split_text_num <- function(df) {
-  df_split <- df |>
+  df |>
     mutate(
-      # --- BUILDING SPLIT ---
-      # 1. building_num: Find the LAST number (+ optional suffix) in the string
-      building_num  = safe_ext(building_id, "[0-9]+[A-Z]*(?=\\s*$)"),
+      # 1. Extract Building Number (Only if it's a number/suffix or single letter at the end)
+      building_num  = stringi::stri_extract_last_regex(building_id, bld_num_pat),
       
-      # 2. building_text: Remove only that specific last number
-      # We use the same 'last number' logic to strip it out
-      building_text = safe_rep(building_id, "[0-9]+[A-Z]*(?=\\s*$)", "") |> 
-                      stringi::stri_replace_all_regex("\\s+", " ") |> 
-                      stringi::stri_trim_both(),
-
-      # --- UNIT SPLIT ---
-      # Matches 1, 1A, or a single letter C at the end of the string
-      unit_num  = safe_ext(unit_id, "([0-9]+[A-Z]*|\\b[A-Z]\\b)$"),
+      # 2. Remove ONLY that specific extracted building_num from the text
+      building_text = ifelse(!is.na(building_num), 
+                             stringi::stri_replace_last_fixed(building_id, building_num, ""), 
+                             building_id),
       
-      unit_text = safe_rep(unit_id, "([0-9]+[A-Z]*|\\b[A-Z]\\b)$", "") |> 
-                  stringi::stri_trim_both()
+      # 3. Extract Unit Number (First occurrence of a number/suffix or single letter)
+      unit_num  = stringi::stri_extract_first_regex(unit_id, unit_num_pat),
+      
+      # 4. Remove ONLY that specific unit_num from the text
+      unit_text = ifelse(!is.na(unit_num), 
+                         stringi::stri_replace_first_fixed(unit_id, unit_num, ""), 
+                         unit_id)
     ) |>
-    # Convert empty strings to NA for cleaner joining
+
+    # Removes any OTHER numbers left in the text fields 
+    mutate(
+      building_text = stringi::stri_replace_all_regex(building_text, "\\d+", ""),
+      unit_text     = stringi::stri_replace_all_regex(unit_text, "\\d+", "")
+    ) |>
     mutate(across(c(building_text, unit_text, building_num, unit_num), 
-                  ~na_if(.x, "")))
-  
-  return(df_split)
+                  ~na_if(stringi::stri_trim_both(.x), "")))
 }
 
 
+# Remove problematic attributes from data frames -------------------------
 
-# split_text_num <- function(df) {
-#   df_split <- mutate(
-#     df,
-#         # --- BUILDING SPLIT ---
-#     # First group of digits + any suffix is the number
-#     building_num  = safe_ext(building_id, "[0-9]+[A-Z]*"),
-#     # Everything else is the text/name
-#     building_text = safe_rep(building_id, "[0-9]+[A-Z]*", "") |> 
-#                     stringi::stri_replace_all_regex("\\s+", " ") |> 
-#                     stringi::stri_trim_both(),
-
-#     # --- UNIT SPLIT ---
-#     # More flexible: digits OR single letters (Unit C) at the end
-#     unit_num  = safe_ext(unit_id, "([0-9]+[A-Z]*|\\b[A-Z]\\b)$"),
-#     # Labels like 'Flat' or 'Apartment'
-#     unit_text = safe_rep(unit_id, "([0-9]+[A-Z]*|\\b[A-Z]\\b)$", "") |> 
-#                 stringi::stri_trim_both()
+launder_data <- function(df) {
+  message("Laundering data: Stripping attributes and history...")
   
-#   ) |> 
-#     # Safety: Convert any empty strings "" resulting from safe_rep into true NAs
+  # 1. Strip all attributes by rebuilding the object from its raw list form
+  # This kills 'call', 'dots', and any huge regex strings in the metadata
+  clean_df <- data.frame(as.list(df)) |> 
+    tibble::as_tibble()
+  
+  # 2. Trigger garbage collection to clear the 'old' version from RAM
+  gc()
+  
+  return(clean_df)
+}
+
+# OLD version of function
+# split_text_num <- function(df) {
+#   df_split <- df |>
+#     mutate(
+#       # --- BUILDING SPLIT ---
+#       # 1. building_num: Find the LAST number (+ optional suffix) in the string
+#       building_num  = safe_ext(building_id, "[0-9]+[A-Z]*(?=\\s*$)"),
+      
+#       # 2. building_text: Remove only that specific last number
+#       # We use the same 'last number' logic to strip it out
+#       building_text = safe_rep(building_id, "[0-9]+[A-Z]*(?=\\s*$)", "") |> 
+#                       stringi::stri_replace_all_regex("\\s+", " ") |> 
+#                       stringi::stri_trim_both(),
+
+#       # --- UNIT SPLIT ---
+#       # Matches 1, 1A, or a single letter C at the end of the string
+#       unit_num  = safe_ext(unit_id, "([0-9]+[A-Z]*|\\b[A-Z]\\b)$"),
+      
+#       unit_text = safe_rep(unit_id, "([0-9]+[A-Z]*|\\b[A-Z]\\b)$", "") |> 
+#                   stringi::stri_trim_both()
+#     ) |>
+#     # Convert empty strings to NA for cleaner joining
 #     mutate(across(c(building_text, unit_text, building_num, unit_num), 
 #                   ~na_if(.x, "")))
   
 #   return(df_split)
-
 # }
