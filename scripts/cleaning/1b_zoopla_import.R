@@ -11,8 +11,14 @@ process_chunk <- function(chunk, pos) {
     select(property_id, zoopla_year, start_date, end_date,
            pcu, pcu_sector, pcu_outcode, pcu_district, pcu_incode,
            address, property_number, street_name, 
-           post_town, county, country,
-           epc_list, property_type
+           post_town, county, country, # address / joining info
+
+           epc_list, property_type, furnished_state,
+           num_bed_first, num_bed_last, bed_flag, 
+           num_floors_min, num_floors_max,
+           num_bathrooms_min, num_bathrooms_max,
+           num_receptions_min, num_receptions_max,
+           category
            ) |> 
     mutate(across(
       where(is.character),
@@ -68,7 +74,6 @@ df <- df_zoopla_all |>
   group_by(property_id) |> 
   slice_tail(n=1) |> 
   ungroup() 
-
 
 
 saveRDS(df, file = "int_data/1b_zoopla.rds", compress = T)

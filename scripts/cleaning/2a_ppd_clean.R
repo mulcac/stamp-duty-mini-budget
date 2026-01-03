@@ -59,9 +59,3 @@ df_prices_out <- df_prices |>
 saveRDS(df_volume_out, "clean_data/2a_ppd_volume.rds", compress = T)
 
 saveRDS(df_prices_out, "clean_data/2a_ppd_prices.rds", compress = T)
-
-write_parquet(
-  x = df_prices_out,
-  sink = "clean_data/2a_ppd_prices.parquet",
-  compression = "snappy"
-)

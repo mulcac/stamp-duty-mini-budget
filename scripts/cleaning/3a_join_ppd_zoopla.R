@@ -1,6 +1,9 @@
 rm(list=ls())
+source("scripts/cleaning/2_cleaning_functions.R")
+
 library(tidyverse)
 library(fuzzyjoin)
+library(arrow)
 
 df_ppd <- read_rds("clean_data/2a_ppd_prices.rds")
 
@@ -8,6 +11,10 @@ df_zoopla <- read_rds("clean_data/2b_zoopla.rds")
 
 
 # 1: Exact Matches -------------------------------------------------------
+
+# NOTE: I want to add logic for which Zoopla entry gets kept in the case of observable duplicates (on these keys)
+  # so keep this as it is for the non duplicates, and then apply the jw distance to street name to select the best match from dupes?
+  # check if this is actually necessary ....
 
 keys_1 <- c("postcode", "building_text", "building_num", "unit_text", "unit_num")
 
@@ -125,7 +132,8 @@ matches_4 <- rem_zoopla_3b |>
     relationship = "many-to-many"
   ) |> 
   mutate(dist = stringdist::stringdist(join_building_text_z, join_building_text_p, method = "jw")) |> 
-  filter(dist < 0.25)
+  filter(dist < 0.25) |> 
+  select(-c("dist", "join_building_text_z", "join_building_text_p"))
 
 
 # Append all matched rows ------------------------------------------------
@@ -133,18 +141,41 @@ matches_4 <- rem_zoopla_3b |>
 df_combined <- matches_1 |> 
   bind_rows(matches_2) |> 
   bind_rows(matches_3) |> 
-  bind_rows(matches_4)
+  bind_rows(matches_4) |> 
+  launder_data() |> # clean up to only the stuff we need 
+  mutate(unique_id = row_number()) # assign a unique address id for each address in the ppd-ctb dataset
+
+df_out_scraper <- df_combined |> 
+  select(
+    c(unique_id, postcode, paon, saon, street,
+      unit_id_p, building_id_p,
+      unit_text_p, unit_num, building_text_p, building_num_p,
+      address)
+  ) |> 
+  rename_with(~ str_remove(., "_p$"))
 
 
 
-df_out <- df_combined |> 
-  launder_data()
+df_out_main <- df_combined |> 
+  select(unique_id, postcode, pcu_sector, pcu_outcode, pcu_district, pcu_incode, county_p, city,
+    
+           epc_list, property_type, furnished_state,
+           num_bed_first, num_bed_last, bed_flag, 
+           num_floors_min, num_floors_max,
+           num_bathrooms_min, num_bathrooms_max,
+           num_receptions_min, num_receptions_max,
+           category
+        )
 
 
-saveRDS(df_out, file = "clean_data/3a_ppd_zoopla.rds", compress = T)
+
 
 write_parquet(
-  x = df_out,
-  sink = "clean_data/3a_ppd_zoopla.parquet",
+  x = df_out_scraper,
+  sink = "clean_data/3ai_ppd_zoopla.parquet",
   compression = "snappy"
 )
+
+saveRDS(df_out_main, file = "clean_data/3aii_ppd_zoopla.rds", compress = T)
+
+

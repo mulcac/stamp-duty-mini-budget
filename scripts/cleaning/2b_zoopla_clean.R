@@ -117,9 +117,3 @@ df_out <- df_combined |>
 
 
 saveRDS(df_out, file = "clean_data/2b_zoopla.rds", compress = T)
-
-write_parquet(
-  x = df_out,
-  sink = "clean_data/2b_zoopla.parquet",
-  compression = "snappy"
-)
