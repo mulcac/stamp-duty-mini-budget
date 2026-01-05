@@ -9,7 +9,7 @@ start_url = "https://www.tax.service.gov.uk/check-council-tax-band/search-counci
 
 
 # --- 1. DATA PREP ---
-file_path = "clean_data/3ai_ppd_zoopla.parquet" # CHANGE DEPENDING ON VENV
+file_path = "3ai_ppd_zoopla.parquet" # CHANGE DEPENDING ON VENV
 df_in = pl.read_parquet(file_path)
 
 # Filter for the "simple" case (no unit_id, has building_id)
@@ -20,7 +20,7 @@ df_simple = df_in.filter(
 
 # split into n_chunks - this is approx 830k obs in total for the first case
 n_rows = len(df_simple)
-n_chunks = 10000
+n_chunks = 100
 
 df_chunked = df_simple.with_columns(
     chunk_id = ((pl.arange(0, n_rows) * n_chunks) // n_rows + 1).cast(pl.Int32)
@@ -41,12 +41,15 @@ def scrape_ctb_address(page, number, postcode):
     }
     
     try:
-        page.goto(start_url)
+        #page.goto(start_url)
+        page.goto(start_url, wait_until="domcontentloaded") # attempt at faster version
         page.get_by_label("Property name or number").fill(str(number))
         page.get_by_label("Postcode").fill(str(postcode))
         page.get_by_role("button", name="Search").click()
         
-        page.wait_for_load_state("networkidle")
+        #page.wait_for_load_state("networkidle")
+        table_selector = "#search-results-table"
+        no_results_text = "No results found"
 
         # Check for results table (timeout shortens the wait if no results)
         table_selector = "#search-results-table"
@@ -83,39 +86,57 @@ def scrape_ctb_address(page, number, postcode):
 
 # --- LOOP FUNCTION ---
 
-def run_scraper_loop(df_to_scrape, output_filename):
-    # Core loop to iterate over a dataframe and save results row-by-row.
 
+def run_scraper_loop(df_to_scrape, output_filename):
     records = df_to_scrape.to_dicts()
     total = len(records)
+    
+    # Failsafe settings
+    consecutive_blocks = 0
+    MAX_CONSECUTIVE_FLAG_2 = 10
+    BLOCK_PAUSE_MINS = 30
     
     print(f"Starting scrape for {total} rows. Output: {output_filename}")
     
     with sync_playwright() as p:
+        # Consider adding a custom User-Agent here for extra stealth
         browser = p.chromium.launch(headless=True)
-        context = browser.new_context()
+        context = browser.new_context(
+            user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        )
         page = context.new_page()
 
         for i, row in enumerate(records):
-            # Print progress to terminal
             print(f"[{i+1}/{total}] {row['building_id']}, {row['postcode']}...", end=" ", flush=True)
             
-            # Run the search
             scrape_res = scrape_ctb_address(page, row['building_id'], row['postcode'])
             print(f"Flag: {scrape_res['error_flag']}")
 
-            # Merge results and save immediately
+            # Failsafe Check
+            if scrape_res["error_flag"] == 2:
+                consecutive_blocks += 1
+            else:
+                consecutive_blocks = 0 # Reset on any success (Flag 0 or 1)
+
+            # Trigger Pause if blocked
+            if consecutive_blocks >= MAX_CONSECUTIVE_FLAG_2:
+                print(f"\n[!] Detected {MAX_CONSECUTIVE_FLAG_2} consecutive Flag 2 errors.")
+                print(f"[!] Likely IP block. Cooling down for {BLOCK_PAUSE_MINS} minutes...")
+                time.sleep(BLOCK_PAUSE_MINS * 60)
+                consecutive_blocks = 0 # Reset after the nap
+
+            # Save result
             combined_row = {**row, **scrape_res}
             res_df = pd.DataFrame([combined_row])
-            
             file_exists = os.path.isfile(output_filename)
             res_df.to_csv(output_filename, mode='a', index=False, header=not file_exists)
 
-            # Jitter to avoid bot detection
-            time.sleep(random.uniform(0.3, 0.7))
+            # Jitter: Increased to 10-25s for better stealth based on recent blocks
+            time.sleep(random.uniform(10, 25))
 
         browser.close()
     print(f"Batch complete. Results in {output_filename}")
+
 
 
  # --- TEST ---
