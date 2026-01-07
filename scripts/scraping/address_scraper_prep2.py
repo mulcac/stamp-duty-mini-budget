@@ -8,7 +8,7 @@ import random
 start_url = "https://www.tax.service.gov.uk/check-council-tax-band/search-council-tax-advanced"
 
 # --- 1. DATA PREP ---
-file_path = "3ai_ppd_zoopla.parquet" 
+file_path = "clean_data/3ai_ppd_zoopla.parquet" 
 df_in = pl.read_parquet(file_path)
 
 df_simple = df_in.filter(
@@ -88,7 +88,7 @@ def run_scraper_loop(df_to_scrape, output_filename):
     total = len(records)
     
     consecutive_blocks = 0
-    MAX_CONSECUTIVE_FLAG_2 = 10
+    MAX_CONSECUTIVE_FLAG_2 = 15
     BLOCK_PAUSE_MINS = 30
     
     print(f"Starting scrape for {total} rows. Output: {output_filename}")
@@ -105,16 +105,17 @@ def run_scraper_loop(df_to_scrape, output_filename):
             start_time = time.time()
             
             # Run the search
-            #scrape_res = scrape_ctb_address(page, row['building_id'], row['postcode'])
+            scrape_res = scrape_ctb_address(page, row['building_id'], row['postcode'])
 
-            b_num = row.get('building_num')
-            search_val = b_num if b_num is not None and str(b_num).strip() != "" else row.get('building_text')
+            #b_num = row.get('building_num')
+            #search_val = b_num if b_num is not None and str(b_num).strip() != "" else row.get('building_ext')
             
             # Run the search
-            scrape_res = scrape_ctb_address(page, search_val, row['postcode'])
+            #scrape_res = scrape_ctb_address(page, search_val, row['postcode'])
             
             elapsed = time.time() - start_time
             print(f"[{i+1}/{total}] {row['building_id']}, {row['postcode']}... Flag: {scrape_res['error_flag']} ({elapsed:.1f}s)")
+            #print(f"[{i+1}/{total}] ID: {row['building_id']} | Search: {search_val}, {row['postcode']}... Flag: {scrape_res['error_flag']} ({elapsed:.1f}s)")
 
             # Failsafe Check
             if scrape_res["error_flag"] == 2:
