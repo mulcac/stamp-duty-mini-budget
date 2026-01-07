@@ -12,9 +12,12 @@ df_long <- readRDS("int_data/1a_ppd.rds")
 df_volume <- df_long |> 
   mutate(
     treated = if_else(price >= 125000, 1, 0),
-    month = floor_date(datetime, "month")
+    month = floor_date(datetime, "month"),
+    
+    is_house = if_else(type %in% c("D", "S", "T"), 1, 0),
+    newbuild = if_else(newbuild == "Y", 1, 0)
   ) |> 
-  group_by(month, treated) |> 
+  group_by(month, treated, is_house, newbuild) |> 
   summarise(volume = n(), .groups = "drop") |> 
   mutate(
     lvolume = log(volume) # log volumes - useful for analysis
@@ -38,13 +41,9 @@ number_pattern <- "\\s*[0-9]+[A-Za-z]?\\s*|\\s*[0-9]+[A-Za-z]?[,.\\s]*"
 df_prices <- df_prices |> 
   mutate(
     postcode = postcode,
-
     building_id = paon,
-
     unit_id = saon,
-
     street_id = street,
-
     is_house = if_else(type %in% c("D", "S", "T"), 1, 0)
   )
 

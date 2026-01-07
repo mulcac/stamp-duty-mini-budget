@@ -168,8 +168,6 @@ df_out_main <- df_combined |>
         )
 
 
-
-
 write_parquet(
   x = df_out_scraper,
   sink = "clean_data/3ai_ppd_zoopla.parquet",
