@@ -6,10 +6,10 @@ import time
 import random
 
 # --- 1. CONFIGURATION ---
-INPUT_FILE = "clean_data/3ai_ppd_zoopla.parquet"
+INPUT_FILE = "postcodes_try_again.parquet"
 OUTPUT_DIR = "results"
 N_CHUNKS = 10
-CHUNK_RANGE = (1, 2)  # Set the chunks you want to process here
+CHUNK_RANGE = (1, 2)  # Set the chunks to process here
 START_URL = "https://www.tax.service.gov.uk/check-council-tax-band/search"
 
 os.makedirs(OUTPUT_DIR, exist_ok=True)
@@ -21,11 +21,12 @@ def prepare_queue():
         raise FileNotFoundError(f"Could not find input file: {INPUT_FILE}")
         
     df_in = pl.read_parquet(INPUT_FILE)
+    df_work = df_in
 
     # Filter: Keep complex cases (Not Simple)
     # Exclude cases where unit is null AND building is not null
-    is_simple = (pl.col("unit_id").is_null()) & (pl.col("building_id").is_not_null())
-    df_work = df_in.filter(~is_simple)
+    #is_simple = (pl.col("unit_id").is_null()) & (pl.col("building_id").is_not_null())
+    #df_work = df_in.filter(~is_simple)
     
     # Extract Unique Postcodes
     queue = df_work.select("postcode").unique()
@@ -117,7 +118,7 @@ def main():
     start_chunk, end_chunk = CHUNK_RANGE
     
     for c in range(start_chunk, end_chunk + 1):
-        output_csv = f"{OUTPUT_DIR}/pc_results_chunk_{c}.csv"
+        output_csv = f"{OUTPUT_DIR}/failed_results_chunk_{c}.csv"
         
 
         chunk_data = queue.filter(pl.col("chunk_id") == c)

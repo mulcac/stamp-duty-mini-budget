@@ -1,5 +1,6 @@
 library(stringi)
 
+
 # Regex crash-proof functions --------------------------------------------
 
 safe_opts <- stringi::stri_opts_regex(time_limit = 10)
@@ -76,30 +77,21 @@ launder_data <- function(df) {
   return(clean_df)
 }
 
-# OLD version of function
-# split_text_num <- function(df) {
-#   df_split <- df |>
-#     mutate(
-#       # --- BUILDING SPLIT ---
-#       # 1. building_num: Find the LAST number (+ optional suffix) in the string
-#       building_num  = safe_ext(building_id, "[0-9]+[A-Z]*(?=\\s*$)"),
-      
-#       # 2. building_text: Remove only that specific last number
-#       # We use the same 'last number' logic to strip it out
-#       building_text = safe_rep(building_id, "[0-9]+[A-Z]*(?=\\s*$)", "") |> 
-#                       stringi::stri_replace_all_regex("\\s+", " ") |> 
-#                       stringi::stri_trim_both(),
 
-#       # --- UNIT SPLIT ---
-#       # Matches 1, 1A, or a single letter C at the end of the string
-#       unit_num  = safe_ext(unit_id, "([0-9]+[A-Z]*|\\b[A-Z]\\b)$"),
-      
-#       unit_text = safe_rep(unit_id, "([0-9]+[A-Z]*|\\b[A-Z]\\b)$", "") |> 
-#                   stringi::stri_trim_both()
-#     ) |>
-#     # Convert empty strings to NA for cleaner joining
-#     mutate(across(c(building_text, unit_text, building_num, unit_num), 
-#                   ~na_if(.x, "")))
+# Create Unique Transaction ID from variables ----------------------------
+
+create_transaction_id <- function(datetime, postcode, paon, saon) {
+  # 1. Create the unique string fingerprint
+  # Using | as a separator prevents different values from 'bleeding' into each other
+  input_strings <- paste(datetime, postcode, paon, saon, sep = "|")
   
-#   return(df_split)
-# }
+  # 2. Use digest to create a hash and convert it to a number
+  # We use 'lapply' to handle the list of strings
+  # digest::digest is the most stable way to do this in R
+  sapply(input_strings, function(x) {
+    # Create hash -> Take first 7 characters -> Convert from Hexadecimal to Decimal
+    # This gives you a consistent 8-9 digit number
+    hex_hash <- substr(digest::digest(x, algo = "md5"), 1, 7)
+    strtoi(hex_hash, base = 16)
+  }, USE.NAMES = FALSE)
+}

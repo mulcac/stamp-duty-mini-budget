@@ -12,9 +12,6 @@ df_zoopla <- read_rds("clean_data/2b_zoopla.rds")
 
 # 1: Exact Matches -------------------------------------------------------
 
-# NOTE: I want to add logic for which Zoopla entry gets kept in the case of observable duplicates (on these keys)
-  # so keep this as it is for the non duplicates, and then apply the jw distance to street name to select the best match from dupes?
-  # check if this is actually necessary ....
 
 keys_1 <- c("postcode", "building_text", "building_num", "unit_text", "unit_num")
 
@@ -143,11 +140,13 @@ df_combined <- matches_1 |>
   bind_rows(matches_3) |> 
   bind_rows(matches_4) |> 
   launder_data() |> # clean up to only the stuff we need 
-  mutate(unique_id = row_number()) # assign a unique address id for each address in the ppd-ctb dataset
+  mutate(unique_id = row_number()
+) |>
+  mutate(transaction_id = create_transaction_id(datetime, postcode, paon, saon)) # assign a unique address id for each address in the ppd-ctb dataset
 
 df_out_scraper <- df_combined |> 
   select(
-    c(unique_id, postcode, paon, saon, street,
+    c(unique_id, transaction_id, datetime, postcode, paon, saon, street,
       unit_id_p, building_id_p,
       unit_text_p, unit_num, building_text_p, building_num_p,
       address)
@@ -155,9 +154,10 @@ df_out_scraper <- df_combined |>
   rename_with(~ str_remove(., "_p$"))
 
 
-
 df_out_main <- df_combined |> 
-  select(unique_id, postcode, pcu_sector, pcu_outcode, pcu_district, pcu_incode, county_p, city,
+  select(unique_id, transaction_id, datetime, postcode, pcu_sector, pcu_outcode, pcu_district, pcu_incode, county_p, city,
+          paon, saon, street,
+
     
            epc_list, property_type, furnished_state,
            num_bed_first, num_bed_last, bed_flag, 
@@ -170,10 +170,57 @@ df_out_main <- df_combined |>
 
 write_parquet(
   x = df_out_scraper,
-  sink = "clean_data/3ai_ppd_zoopla.parquet",
+  sink = "clean_data/test_3ai_ppd_zoopla.parquet",
   compression = "snappy"
 )
 
-saveRDS(df_out_main, file = "clean_data/3aii_ppd_zoopla.rds", compress = T)
+saveRDS(df_out_main, file = "clean_data/test_3aii_ppd_zoopla.rds", compress = T)
 
+
+
+
+
+# Temporary fixing the unique_id problem ---------------------------------
+
+
+
+ctb_address_level_df <- read_rds("raw_data/scraped_address_ctb.rds")
+
+non_ctb_transactions_df <- read_rds("clean_data/test_3aii_ppd_zoopla.rds")
+
+scraper_input <- read_parquet("clean_data/test_3ai_ppd_zoopla.parquet")
+
+names(ctb_address_level_df)
+
+names(non_ctb_transactions_df)
+
+joined_on_unique_id_1 <- non_ctb_transactions_df |> 
+  left_join(
+    ctb_address_level_df,
+    by = "unique_id"
+  )
+
+joined_on_unique_id_2 <- non_ctb_transactions_df |> 
+  left_join(
+    ctb_address_level_df,
+    by = c("unique_id", "postcode", "paon", "saon")
+  )
+
+ctb_transaction_level <- joined_on_unique_id_2 |> 
+  select(c("transaction_id", "datetime", "postcode", "paon", "saon", "scraped_address", "scraped_band")) |> 
+  filter(!is.na(scraped_band)) |> 
+  distinct(transaction_id, .keep_all = TRUE)
+
+
+joined_on_unique_id_1$scraped_band |> is.na() |> table()
+
+
+joined_on_unique_id_2$scraped_band |> is.na() |> table() # these are fine
+
+ctb_transaction_level$scraped_band |> is.na() |> table()
+
+write_rds(x = ctb_transaction_level,
+          file = "raw_data/scraped_address_level.rds", 
+          compress = "gz"
+)
 
