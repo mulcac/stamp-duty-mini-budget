@@ -3,7 +3,7 @@ source("scripts/cleaning/2_cleaning_functions.R")
 
 library(tidyverse)
 # import 3ai, address ctbs and postcode ctbs
-df_main <- read_rds("clean_data/test_3aii_ppd_zoopla.rds")
+df_main <- read_rds("clean_data/3aii_ppd_zoopla.rds")
 
 df_ctb_addresses <- read_rds("raw_data/scraped_address_level.rds")
 
@@ -87,40 +87,7 @@ mutate(
 
       TRUE ~ NA_character_
     )
-  ) #|> 
-  #   mutate(
-  # # fixing common issues with case 3, where building_id is left empty
-  # # remove the unit_id if it is repeated in the address/street field
-  #     address = if_else(
-  #       str_starts(address, unit_id) & case_id == 3,
-  #       safe_ext(address, paste0("(?<=^", unit_id, "\\s).*$")),
-  #       address
-  #     ),
-  #       street_id = if_else(
-  #       str_starts(street_id, unit_id) & case_id == 3,
-  #       safe_ext(street_id, paste0("(?<=^", unit_id, "\\s).*$")),
-  #       street_id
-  #     ),
-
-  #   building_id = case_when( # what to use as building_id when it is missing for a flat/apartment
-  #     case_id != 3 ~ building_id,
-
-  #     !safe_detect(street_id, unit_id) & !is.na(street_id) ~ street_id, # when there street_id doens't just copy unit_id, we use street_id as the building
-
-  #     is.na(street_id) & safe_detect(address, "(?<![A-Z0-9])(?![A-Z]{1,2}[0-9])[0-9]+(?![A-Z]{2})") ~  # there is a number (not postcode) - we take up to and including the number as building id
-  #       safe_ext(address, "(?<![A-Z0-9])(?![A-Z]{1,2}[0-9])[0-9]+(?![A-Z]{2})"),
-
-  #     is.na(street_id) & !safe_detect(address, "(?<![A-Z0-9])(?![A-Z]{1,2}[0-9])[0-9]+(?![A-Z]{2})") ~  # there is no number - we take the first two words (better than nothing)
-  #       safe_ext(address, "^[A-Za-z]+[ ]+[A-Za-z]+"),
-        
-  #     TRUE ~ building_id
-  #   ),
-
-  #   # 1. Deduplicate words with 5+ characters (e.g., "Mansion Mansion")
-  # building_id = stringi::stri_replace_all_regex(
-  #   building_id, "\\b(\\w{5,})\\s+\\1\\b", "$1", case_insensitive = TRUE
-  # )
-  # )
+  )
 }
 # re-combine the chunks
 df_ctb_processed <- bind_rows(results) |> 
@@ -243,19 +210,53 @@ matches_4 <- df_ctb_processed |>
 ctb_postcode_matches <- matches_1 |> 
   bind_rows(matches_2) |> 
   bind_rows(matches_3) |> 
-  bind_rows(matches_4) |> #63k matches
-  select(-ends_with("_ppd"), -ends_with("_ctb"))
+  bind_rows(matches_4) |> 
+  select(-ends_with("_ppd"), -ends_with("_ctb")) # 63k out of 126k found matches
 
 df_final <- ctb_postcode_matches |> 
   bind_rows(df_with_safe_ctb) |> 
   filter(!is.na(scraped_band)) |> 
   select(
-    -c(scraped_address, scraped_band, property_number, chunk, case_id, building_num, building_text,
-    unit_num, unit_text)
-  )
+    -c(scraped_address, property_number, chunk, case_id, building_num, building_text,
+    unit_num, unit_text, epc_list, furnished_state)
+  ) |> 
+  mutate(
+    lprice = log(price),
+
+    ctb = if_else(scraped_band == "DELETED", NA_character_, scraped_band), # means we have some NAs for CTB - approx 11k
+
+    num_bed = case_when(
+      num_bed_first == num_bed_last ~ num_bed_first,
+      (num_bed_first != num_bed_last & num_bed_first == 0) | (is.na(num_bed_first) & !is.na(num_bed_last)) ~ num_bed_last,
+      num_bed_first != num_bed_last & num_bed_last == 0 | (is.na(num_bed_last) & !is.na(num_bed_first)) ~ num_bed_first,
+      .default = num_bed_last # probably want num_bed <10
+    ),
+
+    num_bath = case_when(
+      num_bathrooms_min == num_bathrooms_max ~ num_bathrooms_max,
+      (num_bathrooms_min != num_bathrooms_max & num_bathrooms_min == 0) | (is.na(num_bathrooms_min) & !is.na(num_bathrooms_max)) ~ num_bathrooms_max,
+      (num_bathrooms_min != num_bathrooms_max & num_bathrooms_max == 0) | (is.na(num_bathrooms_max) & !is.na(num_bathrooms_min)) ~ num_bathrooms_min,
+      .default = num_bathrooms_max
+    ),
+
+    num_receptions = case_when(
+      num_receptions_min == num_receptions_max ~ num_receptions_max,
+      (num_receptions_min != num_receptions_max & num_receptions_min == 0) | (is.na(num_receptions_min) & !is.na(num_receptions_max)) ~ num_receptions_max,
+      (num_receptions_min != num_receptions_max & num_receptions_max == 0) | (is.na(num_receptions_max) & !is.na(num_receptions_min)) ~ num_receptions_min,
+      .default = num_receptions_max
+    )
+  ) |> 
+  select(-c(scraped_band, num_bed_first, num_bed_last, num_bathrooms_min, num_bathrooms_max, bed_flag, num_receptions_max, num_receptions_min, num_floors_min, num_floors_max)) |> 
+  filter(!is.na(num_bed), !is.na(num_bath), !is.na(num_receptions), !is.na(ctb))
+
 
 
 write_rds(x = df_final,
           file = "clean_data/4_price_master.rds", 
           compress = "gz"
 )
+
+# want to use num_bathrooms_max - remove those with >15 bathrooms - the rest are anomalies
+  # 42k with num_bathrooms_max == 0 - unsure if these are NAs or not
+
+
