@@ -2,12 +2,17 @@ rm(list=ls())
 library(tidyverse)
 library(fixest)
 
-df <- readRDS("clean_data/2a_ppd_volume.rds")
 
+
+# Set parameters for the analysis ----------------------------------------
 
 start_date <- as.Date("2021-09-01")
 treat_date <- as.Date("2022-09-01")
 end_date <- as.Date("2023-12-01")
+
+
+
+df <- readRDS("clean_data/2a_ppd_volume.rds")
 
 # Parallel Trend Plot ----------------------------------------------------
 df_twfe <- df |> 
@@ -111,12 +116,10 @@ summary(model_ddd_new)
 # Dynamic DiD Model ------------------------------------------------------
 library(did) # need to decide whether to use this, or do manually. Look at EC338 problem sets for guidance
 
-# df_dynamic <- df_twfe |> 
-#   mutate(
 
-#   )
-
-
-
+df_event <- df |> 
+  group_by(month, treated) |> 
+  summarise(volume = sum(volume), .groups = "drop") |> 
+  mutate(lvolume = log(volume))
 
 
