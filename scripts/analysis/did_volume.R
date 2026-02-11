@@ -1,10 +1,11 @@
 rm(list=ls())
 library(tidyverse)
 library(fixest)
+library(scales)
 
 df_long <- read_rds("int_data/1a_ppd.rds")
 
-plot_start_date <- as.Date("2021-10-01")
+plot_start_date <- as.Date("2022-10-01")
 plot_end_date <- as.Date("2023-12-31")
 
 sample_start_date <- as.Date("2022-01-01")
@@ -15,11 +16,102 @@ treat_threshold <- 125000 # below this always exempt from SDLT
 lower_price <- 0 # to avoid non-sale transfers
 upper_price <- 10000000
 
+df_intro_plot <- df_long |> 
+  mutate(month = floor_date(datetime, "month")) |> 
+  filter(month >= sample_start_date) |> 
+  group_by(month) |> 
+  summarise(volume = n(), .groups = "drop") |> 
+  mutate(lvolume = log(volume))
+
+
+
+df_intro_plot |> 
+  ggplot(aes(x = month, y = volume)) +
+  geom_line(color = "black", linewidth = 1) +
+  labs(x = NULL, y = "Monthly Transactions") +
+  # Vertical line for the treatment date
+geom_vline(
+    xintercept = treat_date, 
+    linetype = "dashed", 
+    color = "black", 
+    linewidth = 0.8
+  ) +
+  annotate(
+    "text", 
+    x = treat_date, 
+    y = Inf,                
+    label = "Truss budget", 
+    vjust = -0.5,            # Negative vjust moves it ABOVE the top boundary
+    hjust = 0.5,             # 0.5 centers the text on the x-coordinate
+    size = 5,
+    fontface = "italic"
+  ) +
+  theme_minimal(base_size = 14) + # Boosts all font sizes (labels, axes, etc.)
+  theme(
+    legend.position = "bottom",
+    panel.grid.major.x = element_blank(),
+    panel.grid.minor.x = element_blank(),
+    panel.grid.minor.y = element_blank(),
+    axis.line.x = element_line(color = "black"),
+    axis.line.y = element_line(color = "black"),
+    # margin ensures the label or line near the edge isn't clipped
+    plot.margin = margin(t = 10, r = 50, b = 10, l = 10, unit = "pt"),
+    # Optional: specifically make axis titles even larger if needed
+    axis.title.y = element_text(size = 14)
+  ) +
+  scale_y_continuous(labels = label_comma(), expand = expansion(mult = c(0, 0.1))) +
+  scale_x_date(date_labels = "%b %Y")
+
+intro_volume_plot <- df_intro_plot |> 
+  ggplot(aes(x = month, y = volume)) +
+  geom_line(color = "black", linewidth = 1) +
+  labs(x = NULL, y = NULL) +
+  geom_vline(
+    xintercept = treat_date, 
+    linetype = "dashed", 
+    color = "black", 
+    linewidth = 0.8
+  ) +
+  annotate(
+    "text", 
+    x = treat_date, 
+    y = Inf,                
+    label = "Truss budget", 
+    vjust = -0.5,
+    hjust = 0.5,
+    size = 8,
+    color = "black"
+  ) +
+  theme_minimal(base_size = 22) +
+  theme(
+    panel.grid.major.x = element_blank(),
+    panel.grid.minor.x = element_blank(),
+    panel.grid.minor.y = element_blank(),
+    axis.line.x = element_line(color = "black"),
+    axis.line.y = element_line(color = "black"),
+    plot.margin = margin(t = 30, r = 40, b = 10, l = 10, unit = "pt")
+  ) +
+  scale_y_continuous(labels = label_comma()) +
+  scale_x_date(date_labels = "%b %Y") +
+  coord_cartesian(clip = "off")
+
+
+ggsave(
+  "output/graphs/intro_volume_ts.png", 
+  plot = intro_volume_plot,
+  width = 8,      # Smaller width = larger text relative to plot
+  height = 3.5,
+  dpi = 300,       # High resolution for projection
+  bg = "white"     # Ensures no transparency issues on slides
+)
+  
+  
+
 df_master <- df_long |> 
   filter(price <= upper_price & price >= lower_price) |> 
   mutate(
     treated = if_else(price >= treat_threshold, 1, 0),
-    month = floor_date(datetime, "month"),
+    #month = floor_date(datetime, "month"),
     
     is_house = if_else(type %in% c("D", "S", "T"), 1, 0),
     newbuild = if_else(newbuild == "Y", 1, 0)

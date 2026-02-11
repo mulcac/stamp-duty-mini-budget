@@ -8,11 +8,13 @@ library(arrow)
 # read in long version from 1a
 df_long <- readRDS("int_data/1a_ppd.rds")
 
+df_long <- df_long |> 
+  mutate(month = floor_date(datetime, "month"),)
+
 # create quantity datset - treated if price >= £125,000, monthly time panel
 df_volume <- df_long |> 
   mutate(
     treated = if_else(price >= 125000, 1, 0),
-    month = floor_date(datetime, "month"),
     
     is_house = if_else(type %in% c("D", "S", "T"), 1, 0),
     newbuild = if_else(newbuild == "Y", 1, 0)

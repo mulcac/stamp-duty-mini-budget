@@ -159,7 +159,7 @@ df_out_main <- df_combined |>
           paon, saon, street,
 
     
-           epc_list, property_type, furnished_state,
+           epc_list, type, furnished_state,
            num_bed_first, num_bed_last, bed_flag, 
            num_floors_min, num_floors_max,
            num_bathrooms_min, num_bathrooms_max,
