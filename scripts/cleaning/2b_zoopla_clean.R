@@ -26,7 +26,7 @@ df_zoopla <- df |>
 
     is_house = if_else(str_detect(property_type, "house"), 1, 0),
 
-    postcode = pcu
+    postcode = pcu,
   )
 
 

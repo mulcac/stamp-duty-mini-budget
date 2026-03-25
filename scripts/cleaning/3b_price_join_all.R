@@ -160,7 +160,7 @@ df_out_main <- df_combined |>
           paon, saon, street,
 
     
-           epc_list, type, furnished_state,
+           epc_list, type, newbuild, furnished_state,
            num_bed_first, num_bed_last, bed_flag, 
            num_floors_min, num_floors_max,
            num_bathrooms_min, num_bathrooms_max,
@@ -434,7 +434,7 @@ df_ctb_fully_joined <- ctb_postcode_matches |>
   select(-c(scraped_band, num_bed_first, num_bed_last, num_bathrooms_min, num_bathrooms_max, bed_flag, num_receptions_max, num_receptions_min, num_floors_min, num_floors_max)) |> 
   filter(!is.na(num_bed), !is.na(num_bath), !is.na(num_receptions), !is.na(ctb))
 
-
+ 
 # SECTION 3: JOINING WITH THE ONS AND FCA DATA ---------------------------
 
 df_ons_lookup <- read_rds("clean_data/2c_ons_lookup.rds")

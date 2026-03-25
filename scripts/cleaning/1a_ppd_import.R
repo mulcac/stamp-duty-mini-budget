@@ -16,7 +16,12 @@ df_2023 <- read_csv("raw_data/pp-2023.csv", col_names = col_names)
 df_long <- df_2021 |> 
   bind_rows(df_2022) |> 
   bind_rows(df_2023) |> 
-  mutate(postcode = str_replace(postcode, " ", ""))
+  mutate(
+    postcode = str_replace(postcode, " ", ""),
+    month = as.Date(floor_date(datetime, "month")),
+    quarter =as.Date(floor_date(datetime, "quarter"))
+  )
 
 # save compressed version for cleaning script
 saveRDS(df_long, "int_data/1a_ppd.rds", compress = T)
+#saveRDS(df_long, "clean_data/1a_ppd_volume.rds", compress = T)
