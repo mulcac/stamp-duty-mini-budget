@@ -3,6 +3,7 @@ library(tidyverse)
 library(fixest)
 library(scales)
 library(modelsummary)
+library(fastDummies)
 
 
 # Set parameters and import ----------------------------------------------
@@ -104,11 +105,70 @@ df_price_bins <- df_master |>
     post = if_else(month >= treat_date, 1, 0)
   )
 
+df_house <- df_master |> 
+  group_by(month, treated, is_house) |> 
+  summarise(volume = n(), .groups = "drop") |> 
+  mutate(
+    lvolume = log(volume),
+    post = if_else(month >= treat_date, 1, 0)
+  )
+
+df_urban <- df_master |> 
+  group_by(month, treated, is_urban) |> 
+  summarise(volume = n(), .groups = "drop") |> 
+  mutate(
+    lvolume = log(volume),
+    post = if_else(month >= treat_date, 1, 0)
+  )
+
 
 
 # Summary Stats for Volume data ---------------------------------------
 
 # LONG FORM SUMMARY STATS
+
+# PPD balance table - to compare with the full PPD-CTB-Zoopla price dataset
+df_summarytable <- df_master |>
+  dummy_cols(select_columns = c("type"), 
+             remove_first_dummy = FALSE)
+
+df_summarytable <- df_summarytable |>
+  mutate(lprice = log(price)) |> 
+  rename(
+    type_detached = type_D,
+    type_flat     = type_F,
+    type_semi     = type_S,
+    type_terraced = type_T
+  )
+
+label_dictionary <- c(
+  "price"          = "Price (£)",
+  "lprice"         = "log(Price)",
+  "type_detached"  = "Detached",
+  "type_flat"      = "Flat",
+  "type_semi"      = "Semi-Detached",
+  "type_terraced"  = "Terraced",
+  "is_urban"       = "Urban"
+)
+
+existing_vars <- names(label_dictionary)[names(label_dictionary) %in% names(df_summarytable)]
+
+form_final <- as.formula(paste(
+  paste0("Heading('", label_dictionary, "') * ", names(label_dictionary), collapse = " + "), 
+  "~ factor(treated) * (N + Mean + Median + SD + Min + Max)"
+))
+
+datasummary(
+  formula = form_final,
+  data = df_summarytable,
+  output = "latex", 
+  title = "Descriptive Statistics by Treatment Group (PPD Only; Full Sample)",
+  # Custom formatting for large numbers and decimals
+  fmt = 2,
+  coef_map = label_dictionary,
+)
+
+
 
 df_master |> 
   select(c(price, treated)) |> 
@@ -139,11 +199,36 @@ df_regions |>
 
 
 
-# Bunching Plots ---------------------------------------------------------
+# Bunching Plot ---------------------------------------------------------
 
-df_long |> 
-  ggplot(aes(x = price)) +
-  geom_histogram()
+volume_bunching_plot <- df_master |> 
+  mutate(post = factor(if_else(datetime >= treat_date, "Post", "Pre"),
+                       levels = c("Pre", "Post"))) |> 
+  ggplot(aes(x = price, color = post)) +
+  geom_density(linewidth = 1, adjust = 1.3, alpha = 0.8) +
+  geom_vline(xintercept = treat_threshold, linetype = "dashed") +
+  scale_x_continuous(labels = label_dollar(prefix = "£")) +
+  scale_color_brewer(palette = "Set1") +
+  theme_minimal(base_size = 12) +
+  theme(
+    legend.position = "bottom",
+    panel.grid.minor = element_blank(),
+    panel.grid.major = element_blank(),
+    plot.title = element_text(face = "bold"),
+    axis.line = element_line(),
+    axis.text.y = element_blank(),
+    axis.ticks.y = element_blank()
+  ) +
+  labs(
+    x = "Price",
+    y = "Relative density",
+    color = NULL,
+    fill = NULL
+  )
+
+  ggsave("output/graphs/volume_bunching_plot.png", 
+  plot = volume_bunching_plot,
+  width = 6, height = 4, dpi = 300, bg = "white")
 
 
 # Plot Trends by Group ---------------------------------------------------
@@ -156,10 +241,9 @@ volume_did_trends_plot <- df_regions |>
                      name = NULL) +
   scale_x_date(date_labels = "%b %y", date_breaks = "2 months", limits = c(start_date, end_date)) +
   geom_vline(
-    xintercept = as.numeric(treat_date), 
+    xintercept = as.Date("2022-09-22"), 
     linetype = "dashed", 
-    color = "black", 
-    linewidth = 0.8
+    color = "black"
   ) +
   labs(
     x = NULL, 
@@ -221,80 +305,44 @@ modelsummary(
   notes = "Standard errors clustered at the regional level"
 )
 
-# comparison across aggregation levels
+
+# aggregation comparison table
+fe_rows_vol_comp <- tribble(
+  ~term,           ~None,  ~Region, ~"Price Band",
+  "Month FE",      "X",    "X",     "X",
+  "Region FE",     " ",    "X",     " ",
+  "Price Band FE", " ",    " ",     "X"
+)
+
+gm_fixed <- list(
+  list("raw" = "nobs", "clean" = "Observations", "fmt" = 0),
+  list("raw" = "r.squared", "clean" = "R$^2$", "fmt" = 3)
+)
+
 modelsummary(
   list(
-    "None" = md_twfe_vol_twogroup,
-    "Region" = md_twfe_vol_regions,
+    "None"       = md_twfe_vol_twogroup,
+    "Region"     = md_twfe_vol_regions,
     "Price Band" = md_twfe_vol_pricebins
   ),
   output = "latex",
-  stars = TRUE,
-  coef_map = list("treated:post" = "Treated $\\times$ Post"),
-  include_fe = TRUE, 
-  gof_map = list(
-    # Custom row for Aggregation Level (uses the names from our list)
-    list("raw" = "model", "clean" = "Aggregation Level", "fmt" = 0),
-    list("raw" = "nobs", "clean" = "Observations", "fmt" = 0),
-    # FE logic that works across different specifications
-    list("raw" = "FE: month", "clean" = "Month Fixed Effects", "fmt" = \(x) ifelse(isTRUE(x), "Yes", "No")),
-    list("raw" = "FE: region", "clean" = "Region Fixed Effects", "fmt" = \(x) ifelse(isTRUE(x), "Yes", "No")),
-    list("raw" = "FE: price_bin", "clean" = "Price Band Fixed Effects", "fmt" = \(x) ifelse(isTRUE(x), "Yes", "No")),
-    list("raw" = "r.squared", "clean" = "R-squared", "fmt" = 3)
-  ),
-  fmt = 3,
-  siunitx = FALSE,
+  tabularray = TRUE,
   escape = FALSE,
+  stars = c('+' = .1, '*' = .05, '**' = .01, '***' = .001),
+  coef_map = c("treated:post" = "Treated $\\times$ Post"),
+  gof_map = gm_fixed,         # Only Obs and R2
+  add_rows = fe_rows_vol_comp, # Manual "X" marks sit above Obs
+  fmt = 3,
+  align = "lccc",
   title = "Volume TWFE Results by Aggregation Level",
-  notes = "Standard errors are clustered at the level of aggregation (Region or Price Band) where applicable."
+  notes = list("+ p < 0.1, * p < 0.05, ** p < 0.01, *** p < 0.001", 
+               "Standard errors are clustered at the level of aggregation.")
 )
-
-# GENERATE TABLE WITH ALL 3 SPECIFICATIONS
-
-
-# Triple Diff Models -----------------------------------------------------
-  # using the regional aggregation
-
-df_triple_house <- df_master |> 
-  filter(!(price <= 127000 & price >= 123000) & !is.na(region)) |> 
-  group_by(month, treated, is_house, region) |> 
-  summarise(
-    volume = n(),
-    median_ltv =  mean(median_ltv),
-
-    .groups = "drop") |> 
-  mutate(
-    lvolume = log(volume),
-    post = if_else(month >= treat_date, 1, 0)
-  )
-
-df_triple_newbuild <- df_master |> 
-  filter(!(price <= 127000 & price >= 123000) & !is.na(region)) |> 
-  group_by(month, treated, newbuild, region) |> 
-  summarise(
-    volume = n(),
-    median_ltv =  mean(median_ltv),
-    .groups = "drop") |> 
-  mutate(
-    lvolume = log(volume),
-    post = if_else(month >= treat_date, 1, 0)
-  )
-
-model_triple_house <- df_triple_house |> 
-  feols(lvolume ~ treated:post:is_house + treated:post + treated:is_house + post:is_house | region + month + treated + is_house, data = _)
-
-summary(model_triple_house)
-
-
-model_triple_newbuild <- df_triple_newbuild |> 
-  feols(lvolume ~ treated:post:newbuild + treated:post + treated:newbuild + post:newbuild  | region + month + treated + newbuild, data = _)
-summary(model_triple_newbuild)
-
-
 
 
 
 # Event Study ------------------------------------------------------------
+
   # using the regional aggregation
 
 df_es <- df_regions |> 
@@ -357,7 +405,7 @@ clean_labels <- target_vars %>%
 my_dict <- setNames(clean_labels, target_vars)
 
 
-# Plot and Export Event Study Coefficients ------------------------------------------
+
 png("output/graphs/volume_eventstudy.png", 
     width = 6, height = 4, units = "in", res = 300)
 
@@ -368,11 +416,47 @@ coefplot(model_manual,
          main = "")
 dev.off()
 
+# Triple Diff Models -----------------------------------------------------
+  # using the regional aggregation
 
 
+model_triple_house <- df_house |> 
+  feols(lvolume ~ treated:post:is_house + treated:post + treated:is_house + post:is_house | month + treated + is_house, data = _)
+
+summary(model_triple_house)
+
+model_triple_urban <- df_urban |> 
+  feols(lvolume ~ treated:post:is_urban + treated:post + treated:is_urban + post:is_urban | month + treated + is_urban, data = _)
+
+summary(model_triple_urban)
 
 
+cm <- c(
+  "treated:post:is_house" = "Treated × Post × House",
+  "treated:post:is_urban" = "Treated × Post × Urban",
+  "treated:is_house"      = "Treated × House",
+  "treated:is_urban"      = "Treated × Urban",
+  "treated:post"          = "Treated × Post"
+)
 
+# 2. Put models in a list
+triple_models <- list(
+  "House dummy" = model_triple_house,
+  "Urban dummy"  = model_triple_urban
+)
 
+gm <- list(
+  list("raw" = "nobs", "clean" = "Observations", "fmt" = 0),
+  list("raw" = "r.squared", "clean" = "R$^2$", "fmt" = 3)
+)
 
-
+modelsummary(
+  triple_models,
+  coef_map = cm,
+  stars = TRUE,
+  gof_map = gm,
+  output = "latex",
+  title = "Volume Triple Difference Coefficients",
+  tabularonly = TRUE,
+  escape = FALSE # Set to FALSE so the R^2 LaTeX renders correctly
+)
