@@ -1,3 +1,11 @@
+##############################################################################
+##############################################################################
+
+# MAIN VOLUME ANALYSIS
+
+##############################################################################
+##############################################################################
+
 rm(list=ls())
 library(tidyverse)
 library(fixest)
@@ -5,6 +13,7 @@ library(scales)
 library(modelsummary)
 library(fastDummies)
 
+data_path <- "clean_data/4_volume_master.rds" # CHANGE WITH PROVIDED FILES
 
 # Set parameters and import ----------------------------------------------
 
@@ -19,7 +28,7 @@ end_date <- as.Date("2023-06-30")
 lower_price <- 75000  # to avoid non-sale transfers
 upper_price <- 175000
 
-df_long <- read_rds("clean_data/4_volume_master.rds")
+df_long <- read_rds(data_path)
 # EVENTUALLY ADD BUFFER CODE HERE
 
 
@@ -155,7 +164,7 @@ existing_vars <- names(label_dictionary)[names(label_dictionary) %in% names(df_s
 
 form_final <- as.formula(paste(
   paste0("Heading('", label_dictionary, "') * ", names(label_dictionary), collapse = " + "), 
-  "~ factor(treated) * (N + Mean + Median + SD + Min + Max)"
+  "~ factor(treated) * (N + Mean + SD + Min + Max)"
 ))
 
 datasummary(
@@ -365,12 +374,12 @@ df_es <- df_regions |>
     )
   )
 
-# Create the Treated Interactions manually
+# create the Treated Interactions manually
 # creates a column for each bin that is 1 ONLY if it is that month AND treated
 bin_names <- unique(df_es$event_bin)
 
 for(b in bin_names) {
-  # We skip pre1 as it is the reference category
+  # skip pre1 as it is the reference category
   if(b != "pre1") {
     new_col_name <- paste0("treat_", b)
     df_es[[new_col_name]] <- as.numeric(df_es$event_bin == b & df_es$treated == 1)

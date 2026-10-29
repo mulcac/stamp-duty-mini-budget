@@ -1,9 +1,18 @@
-rm(list=ls())
+##############################################################################
+##############################################################################
 
+# MAIN PRICE ANALYSIS
+
+##############################################################################
+##############################################################################
+
+rm(list=ls())
 library(tidyverse)
 library(fixest)
 library(modelsummary)
 library(fastDummies)
+
+data_path <- "clean_data/4_price_master.rds" # CHANGE WITH PROVIDED FILES
 
 # Set parameters and import ----------------------------------------------
 # FIXED - do not edit
@@ -17,8 +26,8 @@ end_date <- as.Date("2023-06-30")
 lower_price <- 75000
 upper_price <- 175000
 
-df_in <- read_rds("clean_data/4_price_master.rds") |> filter(
-  !(ctb %in% c("F", "G", "H")) # remove the most expensive council tax bands; likely to be anomalous housing
+df_in <- read_rds(data_path) |> filter(
+  !(ctb %in% c("F", "G", "H"))
  )
 
 df_master <- df_in |> 
@@ -36,20 +45,10 @@ df_master <- df_in |>
 
 # Summary Stats for Price Data -------------------------------------------
 
-# median ltv, variable_share (region x quarter)
-
-
-library(modelsummary)
-library(fastDummies)
-library(dplyr)
-
-# 1. Create Dummies
 df_summarytable <- df_master |>
   dummy_cols(select_columns = c("type", "ctb"), 
              remove_first_dummy = FALSE)
 
-# 2. Explicit Rename (Matching your specific labels)
-# Note: Ensure these names match the ones in the grep list from earlier
 df_summarytable <- df_summarytable |>
   rename(
     type_detached = type_D,
@@ -63,51 +62,7 @@ df_summarytable <- df_summarytable |>
     ctb_e         = ctb_E
   )
 
-# 3. Define Dictionary (Keys must match the RENAME above exactly)
-label_dictionary <- c(
-  "price"          = "Price (£)",
-  "lprice"         = "log(Price)",
-  "num_bed"        = "Bedrooms",
-  "num_bath"       = "Bathrooms",
-  "num_receptions" = "Reception rooms",
-  "type_detached"  = "Detached",
-  "type_flat"      = "Flat",
-  "type_semi"      = "Semi-Detached",
-  "type_terraced"  = "Terraced",
-  "ctb_a"          = "Band A",
-  "ctb_b"          = "Band B",
-  "ctb_c"          = "Band C",
-  "ctb_d"          = "Band D",
-  "ctb_e"          = "Band E",
-  "is_urban"       = "Urban",
-  "median_ltv"     = "Median LTV ratio (region x quarter)",
-  "variable_share" = "Region share of variable-rate mortgages"
-)
 
-# 4. Filter for only existing variables (Prevents 'Object Not Found' errors)
-existing_vars <- names(label_dictionary)[names(label_dictionary) %in% names(df_summarytable)]
-
-# 5. Build Formula
-# Using 'All(existing_vars)' is a cleaner way to handle character vectors in datasummary
-form_balance <- as.formula(paste(
-  paste(existing_vars, collapse = " + "), 
-  "~ factor(treated) * (N + Mean + SD + Min + Max)"
-))
-
-# 6. Generate the Table
-datasummary(
-  formula = form_balance,
-  data = df_summarytable,
-  output = "latex", 
-  title = "Descriptive Statistics by Treatment Group (Complete Price Dataset Only)",
-  # coef_map renames the rows based on the dictionary
-  coef_map = label_dictionary,
-  # Custom formatting for large numbers and decimals
-  fmt = 3
-)
-
-
-# 1. Ensure the dictionary is set up correctly
 label_dictionary <- c(
   "price"          = "Price (£)",
   "lprice"         = "log(Price)",
@@ -128,12 +83,10 @@ label_dictionary <- c(
   "variable_share" = "Variable-rate share"
 )
 
-# 2. Use the 'Arguments' feature in datasummary to force the names
-# We use 'Heading()' in the formula to rename them on the fly
-# This is more reliable than coef_map for descriptive tables
+
 form_final <- as.formula(paste(
   paste0("Heading('", label_dictionary, "') * ", names(label_dictionary), collapse = " + "), 
-  "~ factor(treated) * (N + Mean + Median + SD + Min + Max)"
+  "~ factor(treated) * (N + Mean + SD + Min + Max)"
 ))
 
 # 3. Generate the table
@@ -144,7 +97,6 @@ datasummary(
   title = "Price Dataset Summary Statistics By Treatment Status",
   fmt = 3
 )
-
 
 
 # Plot Trends by Group ---------------------------------------------------
@@ -168,7 +120,7 @@ get_residual_plot_data <- function(df_input) {
   
   return(plot_data)
 }
-# 1: Normalised DiD trends by group (no controls other than a time-invariant intercept)  
+# Normalised DiD trends by group (no controls other than a time-invariant intercept)  
 price_unconditional_trends_plot <- df_master |> 
   group_by(month, treated) |> 
   summarise(mean_lprice = mean(lprice, na.rm = TRUE), .groups = "drop") |> 
@@ -197,7 +149,7 @@ price_unconditional_trends_plot <- df_master |>
   )
 
 
-# 2: Residuals after controls applied (no DiD coefficient)
+# Residuals after controls applied (no DiD coefficient)
 plot_data_2 <- get_residual_plot_data(df_master)
 
  price_conditional_trends_plot <- ggplot(plot_data_2, aes(x = month, y = mean_res, color = factor(treated), fill = factor(treated))) +
@@ -226,7 +178,7 @@ plot_data_2 <- get_residual_plot_data(df_master)
   axis.line.y = element_line(color = "black")
   )
   
-# 3: Pre-trends only, with controls
+# Pre-trends only, with controls
 plot_data_3 <- df_master |> 
   filter(month < treat_date) |> # model estimated on strictly pre-treatment data
   get_residual_plot_data()
@@ -261,37 +213,33 @@ plot_data_3 <- df_master |>
   axis.line.y = element_line(color = "black")
   )
 
-
-
 ggsave(
   "output/graphs/price_unconditional_trends_plot .png", 
   plot = price_unconditional_trends_plot ,
-  width = 7,      # Smaller width = larger text relative to plot
+  width = 7, 
   height = 4,
-  dpi = 300,       # High resolution for projection
-  bg = "white"     # Ensures no transparency issues on slides
+  dpi = 300, 
+  bg = "white" 
 )
 ggsave(
   "output/graphs/price_conditional_trends_plot .png", 
   plot = price_conditional_trends_plot ,
-  width = 7,      # Smaller width = larger text relative to plot
+  width = 7, 
   height = 4,
-  dpi = 300,       # High resolution for projection
-  bg = "white"     # Ensures no transparency issues on slides
+  dpi = 300, 
+  bg = "white" 
 )
 ggsave(
   "output/graphs/price_pre_trends_plot .png", 
   plot = price_pre_trends_plot ,
-  width = 7,      # Smaller width = larger text relative to plot
+  width = 7, 
   height = 4,
-  dpi = 300,       # High resolution for projection
-  bg = "white"     # Ensures no transparency issues on slides
+  dpi = 300, 
+  bg = "white"  
 )
   
 
 # TWFE Models ------------------------------------------------------------
-
-# Main TWFE (no controls, main controls, extra controls, main controls + impulse dummy)
 
 md_twfe_no_controls <- df_master |> 
   feols(lprice ~ treated:post | treated + month + ctb, 
@@ -315,13 +263,15 @@ md_twfe_impulse <- df_master |>
 summary(md_twfe_impulse)
 
 
-
 fe_rows <- tribble(
   ~term, ~Base, ~Primary, ~Extra, ~Impulse,
   "Month FE", "X", "X", "X", "X",
   "Council Tax Band FE", "X", "X", "X", "X",
   "Outcode FE", " ", "X", "X", "X",
-  "Property Type FE", " ", "X", "X", "X"
+  "Property Type FE", " ", "X", "X", "X",
+  "Zoopla controls", " ", "X", "X", "X", 
+  "Interest rate controls", " ", "", "X", "", 
+  "July 2022 impulse", " ", "", "", "X",
 )
 
 gm_fixed <- list(
@@ -331,10 +281,10 @@ gm_fixed <- list(
 
 modelsummary(
   list(
-    "Base" = md_twfe_no_controls,
-    "Primary" = md_twfe_primary_controls,
-    "Extra" = md_twfe_extra_controls,
-    "Impulse" = md_twfe_impulse
+    "(1)" = md_twfe_no_controls,
+    "(2)" = md_twfe_primary_controls,
+    "(3)" = md_twfe_extra_controls,
+    "(4)" = md_twfe_impulse
   ),
   output = "latex",
   tabularray = TRUE,
@@ -349,8 +299,6 @@ modelsummary(
   notes = list("Standard errors clustered at the Postcode Outcode level")
 )
 
-
-# could do with a plot showing the mean/median value in the treated x post group to show average change vs average saving
 
 
 # Event Study ------------------------------------------------------------
@@ -447,7 +395,6 @@ cm <- c(
   "treated:post"          = "Treated × Post"
 )
 
-# 2. Put models in a list
 triple_models <- list(
   "House dummy" = model_triple_house,
   "Urban dummy"  = model_triple_urban
