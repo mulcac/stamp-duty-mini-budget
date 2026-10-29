@@ -7,16 +7,12 @@
 # Python cache
 __pycache__/
 
-# Raw data - ignore everything
+# data and sensitive outputs
 raw_data/
 clean_data/
-scraping_results_address
-scraping_results_pc
-
-# Clean data - track manually, ignore huge files if needed
-# You can commit smaller clean_data files but avoid really large ones
-# clean_data/*.csv
-# clean_data/*.xlsx
+scraping_results_address/
+scraping_results_pc/
+output/other/
 
 # Temporary or session files
 *.Rhistory
