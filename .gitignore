@@ -13,6 +13,7 @@ clean_data/
 scraping_results_address/
 scraping_results_pc/
 output/other/
+output/graphs/
 
 # Temporary or session files
 *.Rhistory
