@@ -1,10 +1,10 @@
 rm(list=ls())
 options(max.deparse.length = Inf) 
 
-# 2. Ensure wide regression tables don't wrap and break formatting
+# Ensure wide regression tables don't wrap and break formatting
 options(width = 120) 
 
-# 3. Ensure R keeps the original source code formatting
+# Ensure R keeps the original source code formatting
 options(keep.source = TRUE)
 
 log_file <- paste0("output/analysis_log_", format(Sys.time(), "%Y-%m-%d_%H%M"), ".txt")
@@ -17,19 +17,9 @@ REQUIRED PACKAGES:
 tidyverse, scales, fixest, modelsummary, fastDummies
 
 DATA REPLICATION NOTICE:
-Two datasets required for replication are supplied in the Zip folder:
+Two datasets required for replication are produced by the cleaning pipeline, given necessary raw data:
 1. volume_data_replication.rds
 2. price_data_replication.rds
-
-Separately is combined_dataset.csv, containing both datasets for visual inspection
-(Distinguished by the variable ``source'')
-
-LOG FILE DISCREPANCIES:
-Please note the following changes from the internal production files:
-- Zoopla variables (UBDC) have been randomised following the same distribution 
-  to comply with data access agreements.
-- Dates have been filtered to the sample window 
-  to minimise file size. This only affects Figure 2.
 ================================================================================
 \n")
 
