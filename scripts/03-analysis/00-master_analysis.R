@@ -18,8 +18,8 @@ tidyverse, scales, fixest, modelsummary, fastDummies
 
 DATA REPLICATION NOTICE:
 Two datasets required for replication are produced by the cleaning pipeline, given necessary raw data:
-1. volume_data_replication.rds
-2. price_data_replication.rds
+1. 4_volume_master.rds
+2. 4_price_master.rds
 ================================================================================
 \n")
 
