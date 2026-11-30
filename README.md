@@ -37,8 +37,7 @@ Raw data files are **not** included in this repository (due to licensing restric
     │   ├── 2c_ons_fca_clean.R
     │   ├── 2d_fca_clean.R
     │   ├── 3a_volume_join_all.R
-    │   ├── 3b_price_join_all.R
-    │   └── 04_gen_data_for_submission.R
+    │   └── 3b_price_join_all.R
     └── 03-analysis/
         ├── 00-master_analysis.R
         ├── 01-sdlt_schedule.R
