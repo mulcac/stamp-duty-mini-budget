@@ -45,7 +45,4 @@ Raw data files are **not** included in this repository (due to licensing restric
         ├── 02-volume_main.R
         ├── 03-price_main.R
         ├── 04-volume_checks.R
-        ├── 05-price_checks.R
-        ├── explore_price.R
-        ├── price_tester.R
-        └── volume_tester.R
+        └── 05-price_checks.R
